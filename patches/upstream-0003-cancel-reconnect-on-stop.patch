@@ -1,16 +1,16 @@
 diff --git a/server/torr/apihelper.go b/server/torr/apihelper.go
-index d9625562..40374577 100644
+index 228e91f5..c62d69f5 100644
 --- a/server/torr/apihelper.go
 +++ b/server/torr/apihelper.go
-@@ -1,6 +1,7 @@
- package torr
+@@ -2,6 +2,7 @@ package torr
  
  import (
+ 	"encoding/base32"
 +	"errors"
  	"fmt"
  	"io"
  	"os"
-@@ -267,15 +268,19 @@ func SetSettings(set *sets.BTSets) {
+@@ -274,15 +275,19 @@ func SetSettings(set *sets.BTSets) {
  		log.TLogln("API SetSettings: Read-only DB mode!")
  		return
  	}
@@ -32,7 +32,7 @@ index d9625562..40374577 100644
  	time.Sleep(time.Second * 1)
  	log.TLogln("end set settings")
  }
-@@ -284,10 +289,14 @@ func SetSettings(set *sets.BTSets) {
+@@ -291,10 +296,14 @@ func SetSettings(set *sets.BTSets) {
  // closes lazily, only after its peer connections are gone, and until then
  // PeersListenPort is busy: "listen udp4 :port: bind: address already in use".
  // A failed Connect would leave bts.client nil until restart.
@@ -49,7 +49,7 @@ index d9625562..40374577 100644
  			if i > 0 {
  				log.TLogln("connect ok, attempt", i+1)
  			}
-@@ -306,15 +315,19 @@ func SetDefSettings() {
+@@ -313,15 +322,19 @@ func SetDefSettings() {
  		log.TLogln("API SetDefSettings: Read-only DB mode!")
  		return
  	}
