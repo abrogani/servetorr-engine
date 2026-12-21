@@ -5,8 +5,8 @@ on:
     - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
-      commit:
-        description: 'Upstream commit to pin (default: head of the upstream default branch)'
+      release:
+        description: 'Upstream release tag to pin (default: latest published upstream release)'
         required: false
         type: string
 
@@ -34,18 +34,26 @@ jobs:
       - name: Resolve upstream
         id: upstream
         env:
-          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_RELEASE: ${{ inputs.release }}
         run: |
           repo=$(sed -n 's/^UPSTREAM_REPO=//p' build.sh)
           old=$(sed -n 's/^UPSTREAM_COMMIT=//p' build.sh)
-          if [ -n "$INPUT_COMMIT" ]; then
-            new=$(git ls-remote "$repo" | awk -v c="$INPUT_COMMIT" '$1 ~ "^"c { print $1; exit }')
-            [ -n "$new" ] || new="$INPUT_COMMIT"
+          slug="${repo#https://github.com/}"
+          slug="${slug%.git}"
+          if [ -n "$INPUT_RELEASE" ]; then
+            release="$INPUT_RELEASE"
           else
-            new=$(git ls-remote "$repo" HEAD | cut -f1)
+            release=$(gh api "repos/$slug/releases/latest" --jq .tag_name)
           fi
+          if [ -z "$release" ]; then
+            echo "::error::could not find an upstream release for $slug"
+            exit 1
+          fi
+          # Resolve the release tag to the commit it points at (annotated tags need the peeled ref).
+          new=$(git ls-remote "$repo" "refs/tags/$release^{}" | cut -f1)
+          [ -n "$new" ] || new=$(git ls-remote "$repo" "refs/tags/$release" | cut -f1)
           if ! [[ "$new" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::could not resolve upstream commit '${INPUT_COMMIT:-HEAD}'"
+            echo "::error::could not resolve upstream release '$release' to a commit"
             exit 1
           fi
           # Next version: previous v<N> tag + 1.
@@ -55,11 +63,12 @@ jobs:
             echo "old=$old"
             echo "new=$new"
             echo "short=${new:0:12}"
+            echo "release=$release"
             echo "version=$((last + 1))"
             echo "web=${repo%.git}"
           } >> "$GITHUB_OUTPUT"
           if [ "$new" = "$old" ]; then
-            echo "Upstream is still at the pinned commit $old." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Upstream release $release ($new) is already pinned." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
@@ -107,16 +116,17 @@ jobs:
           OLD: ${{ steps.upstream.outputs.old }}
           NEW: ${{ steps.upstream.outputs.new }}
           SHORT: ${{ steps.upstream.outputs.short }}
+          RELEASE: ${{ steps.upstream.outputs.release }}
           VERSION: ${{ steps.upstream.outputs.version }}
         run: |
           tag="v$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add build.sh bindings/torrserver.go
-          git commit --quiet -m "chore: bump upstream to $SHORT, engine $VERSION" \
+          git commit --quiet -m "chore: bump upstream to $RELEASE ($SHORT), engine $VERSION" \
             -m "Upstream: $WEB/compare/$OLD...$NEW"
-          git tag -a "$tag" -m "Engine $VERSION (upstream $SHORT)"
+          git tag -a "$tag" -m "Engine $VERSION (upstream $RELEASE, $SHORT)"
           git push --atomic origin HEAD "refs/tags/$tag"
           # Pushes made with GITHUB_TOKEN do not trigger other workflows, so start Release explicitly.
           gh workflow run release.yml --ref "$tag" -f version="$VERSION"
-          echo "Bumped upstream to $SHORT, pushed $tag and triggered the Release workflow." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Bumped upstream to $RELEASE ($SHORT), pushed $tag and triggered the Release workflow." | tee -a "$GITHUB_STEP_SUMMARY"

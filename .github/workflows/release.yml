@@ -170,7 +170,19 @@ jobs:
             exit 0
           fi
           export GH_TOKEN="$PROVIDER_TOKEN"
-          branch="servetorr-engine-v$VERSION"
+          prefix="servetorr-engine-v"
+          # Reuse an open engine PR from this repo's own branches (any engine version) so there is only ever one.
+          existing=$(gh pr list --repo "$PROVIDER_REPO" --state open --limit 100 \
+            --json number,url,headRefName,isCrossRepository \
+            --jq "[.[] | select(.isCrossRepository == false and (.headRefName | startswith(\"$prefix\")))] | sort_by(.number) | .[0] // empty")
+          if [ -n "$existing" ]; then
+            branch=$(jq -r .headRefName <<< "$existing")
+            pr=$(jq -r .url <<< "$existing")
+            echo "Overriding open provider PR $pr (branch $branch)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            branch="$prefix$VERSION"
+            pr=""
+          fi
           dir="$RUNNER_TEMP/provider"
           git clone --quiet --depth 1 "https://x-access-token:$PROVIDER_TOKEN@github.com/$PROVIDER_REPO.git" "$dir"
           cd "$dir"
@@ -198,7 +210,6 @@ jobs:
             cat "$RUNNER_TEMP/engine-out/sha256.txt"
             echo '```'
           } > "$body"
-          pr=$(gh pr list --repo "$PROVIDER_REPO" --head "$branch" --state open --json url --jq '.[0].url')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "ServeTorr engine $VERSION (provider v$provider_version)" --body-file "$body"
           else
