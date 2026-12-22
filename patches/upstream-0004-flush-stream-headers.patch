@@ -1,0 +1,29 @@
+diff --git a/server/torr/stream.go b/server/torr/stream.go
+--- a/server/torr/stream.go
++++ b/server/torr/stream.go
+@@ -178,7 +178,7 @@
+ 	// }
+ 	// http.ServeContent(wrappedResp, req, file.Path(), time.Unix(t.Timestamp, 0), reader)
+ 
+-	http.ServeContent(resp, req, file.Path(), time.Unix(t.Timestamp, 0), newBufferedStreamReader(reader, 1<<20))
++	http.ServeContent(&headerFlusher{ResponseWriter: resp}, req, file.Path(), time.Unix(t.Timestamp, 0), newBufferedStreamReader(reader, 1<<20))
+ 
+ 	if sets.BTsets.EnableDebug {
+ 		if clerr != nil {
+@@ -190,6 +190,16 @@
+ 	return nil
+ }
+ 
++// headerFlusher sends the response headers before the first byte is available. Waiting for
++// data can outlast a player's timeout, and ExoPlayer can't recover from one that hits
++// before the headers.
++type headerFlusher struct{ http.ResponseWriter }
++
++func (w *headerFlusher) WriteHeader(code int) {
++	w.ResponseWriter.WriteHeader(code)
++	_ = http.NewResponseController(w.ResponseWriter).Flush()
++}
++
+ // GetActiveStreams returns number of currently active streams
+ func GetActiveStreams() int32 {
+ 	return atomic.LoadInt32(&activeStreams)

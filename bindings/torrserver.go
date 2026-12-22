@@ -22,7 +22,7 @@ import (
 	"server/web/api"
 )
 
-const tag = "7"
+const tag = "8"
 
 const loopback = "127.0.0.1"
 

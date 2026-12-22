@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TAG=7
+TAG=8
 UPSTREAM_REPO=https://github.com/YouROK/TorrServer.git
 UPSTREAM_COMMIT=cfefc6c99699471d96d781fe3a3e30f300fc56a5
 GO_TOOLCHAIN=go1.27.4

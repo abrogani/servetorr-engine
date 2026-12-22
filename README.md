@@ -34,6 +34,9 @@ applies `patches/upstream-*.patch`, and drops `bindings/` into `server/mobile/se
 - `upstream-0002`: reopen the settings DB after stop, so stop → start works in one process.
 - `upstream-0003`: stop cancels any in-flight `/settings` reconnect loop (epoch counter), and the trackers-list refresh
   pauses while stopped.
+- `upstream-0004`: `/stream` sends its response headers before the first byte is available. Otherwise a slow piece makes
+  players time out while connecting; if that happens as ExoPlayer jumps to an MKV's index, its retry resumes at the wrong
+  position and crashes with a `NullPointerException` in `SampleQueue.commitSample`.
 - `gobind-java-lazy-load.patch`: adds a lazy `go.Seq.load()`. Stock gomobile loads the library in a static initializer;
   the provider must load it through a `DexClassLoader` whose library path is the engine dir.
 
@@ -68,6 +71,7 @@ provider relies on, so an upstream bump can't silently break it:
 | `TestSettingsPayloadShape` | `/settings get` has every key the provider reads or writes, with the right JSON type. |
 | `TestSettingsSetMergedRoundTripsAndDefResets` | get → merge → `set` of the full object round-trips and leaves other keys alone; `def` restores defaults. |
 | `TestTorrentsLifecycle` | `add` returns immediately without metadata; `get`/`list`/`drop`/`rem`/`wipe`; `file_stats` ids are 1-based and consecutive in natural path order; `/stream?link=<info-hash magnet>&index=<id>` serves that file and 404s for unknown ids. |
+| `TestStalledStreamSendsHeaders` | A range request for data no peer has still gets `206` and `Content-Range` right away. |
 | `TestViewedListAndRemove` | `/viewed list` is an array; `rem` with `file_index: -1` is accepted. |
 | `TestStopThenStartInOneProcess` | stop → start three times in one process; `waitTorrentServer` returns on stop; the port is closed after stop. |
 | `TestStopCancelsReconnectLoop` | Stop during a pending `/settings set` reconnect cancels it and frees the peer port. |

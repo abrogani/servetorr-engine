@@ -614,6 +614,42 @@ func TestTorrentsLifecycle(t *testing.T) {
 	}
 }
 
+func TestStalledStreamSendsHeaders(t *testing.T) {
+	port := startEngine(t)
+	const size = 40000
+	torrentPath, hash := makeTorrent(t, "Stalled", []testFile{{[]string{"video.mkv"}, size}})
+	postOK(t, port, "/torrents", map[string]any{"action": "add", "link": "file://" + torrentPath, "save_to_db": false})
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		st := decodeStatus(t, postOK(t, port, "/torrents", map[string]any{"action": "get", "hash": hash}))
+		if len(st.FileStats) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("torrent never got its file list")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	req, _ := http.NewRequest("GET", url(port, "/stream/x?link=magnet:?xt=urn:btih:"+hash+"&index=1&play"), nil)
+	req.Header.Set("Range", "bytes=30000-")
+	stalled := &http.Client{Timeout: 5 * time.Second}
+	resp, err := stalled.Do(req)
+	if err != nil {
+		t.Fatalf("no response headers while the data is unavailable: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Errorf("status %d, want 206", resp.StatusCode)
+	}
+	if got, want := resp.Header.Get("Content-Range"), fmt.Sprintf("bytes 30000-%d/%d", size-1, size); got != want {
+		t.Errorf("Content-Range %q, want %q", got, want)
+	}
+	if n, err := io.Copy(io.Discard, resp.Body); n != 0 || err == nil {
+		t.Errorf("read %d bytes, err %v from a torrent without peers, want a stall", n, err)
+	}
+}
+
 func TestViewedListAndRemove(t *testing.T) {
 	port := startEngine(t)
 	data := postOK(t, port, "/viewed", map[string]any{"action": "list"})
