@@ -36,5 +36,6 @@ for patch in "$HERE"/patches/upstream-*.patch; do
     echo '  ```'
   } >> "$REPORT"
 done
+echo "- \`torrent-*.patch\`: apply to the torrent library, checked by the smoke tests" >> "$REPORT"
 echo "- \`gobind-java-lazy-load.patch\`: applies to generated Java, checked by the build" >> "$REPORT"
 exit $failed

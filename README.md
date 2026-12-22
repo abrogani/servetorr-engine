@@ -11,7 +11,7 @@ Licensed under GPL-3.0 (see `LICENSE`), like upstream TorrServer, which this is 
 | Path | Contents |
 |---|---|
 | `bindings/` | The `torrServer` gomobile package (`torrserver.go`), its `go.mod`/`go.sum`, and the smoke tests. |
-| `patches/` | Patches applied to the upstream checkout (`upstream-*.patch`) and to the gobind-generated Java. |
+| `patches/` | Patches applied to the upstream checkout (`upstream-*.patch`), to the torrent library (`torrent-*.patch`) and to the gobind-generated Java. |
 | `build.sh` | Pins (upstream commit, Go, gomobile, Android API, build tools) and the build. `build.sh test` runs the smoke tests. |
 | `scripts/` | `check-patches.sh` (per-patch apply report), `update-engine-source.sh` (rewrites the provider's pins) and `bump-provider-version.sh` (bumps the provider's `versionPatch` and changelog). |
 | `.github/` | `release.yml`, `upstream-bump.yml` and the shared toolchain action. |
@@ -37,6 +37,10 @@ applies `patches/upstream-*.patch`, and drops `bindings/` into `server/mobile/se
 - `upstream-0004`: `/stream` sends its response headers before the first byte is available. Otherwise a slow piece makes
   players time out while connecting; if that happens as ExoPlayer jumps to an MKV's index, its retry resumes at the wrong
   position and crashes with a `NullPointerException` in `SampleQueue.commitSample`.
+- `torrent-0001`: blocks of a piece are requested from the reader's position onwards, then from the start of the piece.
+  The library always starts at the first block, so reading an MKV's index near the end of an 8 MB piece had to wait for
+  almost all of it. The library is a module dependency, so `build.sh` patches a copy of it in `$SRC/torrent` and points
+  the bindings' `go.mod` there.
 - `gobind-java-lazy-load.patch`: adds a lazy `go.Seq.load()`. Stock gomobile loads the library in a static initializer;
   the provider must load it through a `DexClassLoader` whose library path is the engine dir.
 
@@ -72,6 +76,7 @@ provider relies on, so an upstream bump can't silently break it:
 | `TestSettingsSetMergedRoundTripsAndDefResets` | get → merge → `set` of the full object round-trips and leaves other keys alone; `def` restores defaults. |
 | `TestTorrentsLifecycle` | `add` returns immediately without metadata; `get`/`list`/`drop`/`rem`/`wipe`; `file_stats` ids are 1-based and consecutive in natural path order; `/stream?link=<info-hash magnet>&index=<id>` serves that file and 404s for unknown ids. |
 | `TestStalledStreamSendsHeaders` | A range request for data no peer has still gets `206` and `Content-Range` right away. |
+| `TestReadStartsInsidePiece` | Reading 7 MiB into an 8 MiB piece from a slow peer doesn't wait for the blocks before it, and the bytes are right. |
 | `TestViewedListAndRemove` | `/viewed list` is an array; `rem` with `file_index: -1` is accepted. |
 | `TestStopThenStartInOneProcess` | stop → start three times in one process; `waitTorrentServer` returns on stop; the port is closed after stop. |
 | `TestStopCancelsReconnectLoop` | Stop during a pending `/settings set` reconnect cancels it and frees the peer port. |

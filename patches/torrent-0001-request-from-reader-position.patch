@@ -1,0 +1,36 @@
+diff --git a/connection.go b/connection.go
+--- a/connection.go
++++ b/connection.go
+@@ -830,10 +830,31 @@
+ 	})
+ }
+ 
++// firstWantedChunk returns the chunk to request first in piece: the one at the lowest reader
++// position inside it, or 0 if no reader is. Chunks before it are requested last, so a read far
++// into a large piece doesn't wait for everything in front of it.
++func (t *Torrent) firstWantedChunk(piece pieceIndex) (first pp.Integer) {
++	found := false
++	for r := range t.readers {
++		pos := r.torrentOffset(r.pos)
++		if pos >= *t.length || pieceIndex(pos/t.info.PieceLength) != piece {
++			continue
++		}
++		chunk := pp.Integer(pos%t.info.PieceLength) / t.chunkSize
++		if !found || chunk < first {
++			first, found = chunk, true
++		}
++	}
++	return
++}
++
+ func iterUndirtiedChunks(piece pieceIndex, t *Torrent, f func(chunkSpec) bool) bool {
+ 	p := &t.pieces[piece]
+ 	if t.requestStrategy == 3 {
+-		for i := pp.Integer(0); i < p.numChunks(); i++ {
++		n := p.numChunks()
++		first := t.firstWantedChunk(piece)
++		for j := pp.Integer(0); j < n; j++ {
++			i := (first + j) % n
+ 			if !p.dirtyChunks.Get(bitmap.BitIndex(i)) {
+ 				if !f(t.chunkIndexSpec(i, piece)) {
+ 					return false

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TAG=8
+TAG=9
 UPSTREAM_REPO=https://github.com/YouROK/TorrServer.git
 UPSTREAM_COMMIT=cfefc6c99699471d96d781fe3a3e30f300fc56a5
 GO_TOOLCHAIN=go1.27.4
@@ -30,6 +30,18 @@ prepare() {
   git -C "$SRC" apply "$HERE"/patches/upstream-*.patch
   mkdir -p "$MODULE"
   cp "$HERE"/bindings/torrserver.go "$HERE"/bindings/go.mod "$HERE"/bindings/go.sum "$MODULE/"
+  # The torrent library is a module dependency: patch a copy and point the bindings at it.
+  local version fork dir
+  version=$(cd "$MODULE" && go list -m -f '{{.Version}}' github.com/anacrolix/torrent)
+  fork=$(cd "$MODULE" && go list -m -f '{{with .Replace}}{{.Path}}@{{.Version}}{{end}}' github.com/anacrolix/torrent)
+  dir=$(cd "$MODULE" && go mod download -json "$fork" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",*$/\1/p')
+  [ -d "$dir" ] || { echo "could not download the torrent library ($fork)" >&2; exit 1; }
+  cp -R "$dir" "$SRC/torrent"
+  chmod -R u+w "$SRC/torrent"
+  for p in "$HERE"/patches/torrent-*.patch; do
+    patch -s -p1 -F0 -d "$SRC/torrent" < "$p"
+  done
+  (cd "$MODULE" && go mod edit -replace "github.com/anacrolix/torrent@$version=../../../torrent")
 }
 
 if [ "${1:-}" = test ]; then
